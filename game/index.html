@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>FLYLOFT TIARA — drop the $95 flat or drop the $840 tiara</title>
+<style>
+ body{margin:0;background:#1a0f1e;color:#f5e6c8;font-family:Georgia,serif;
+      display:flex;flex-direction:column;align-items:center}
+ h1{font-size:20px;margin:10px 0 2px;letter-spacing:2px}
+ p{margin:2px 0 8px;font-size:13px;color:#d8b978}
+ canvas{background:#2a1430;border:3px solid #c9a227;max-width:98vw}
+</style></head><body>
+<h1>FLYLOFT TIARA</h1>
+<p>42 halls × 4 bills = 168 crossings · 504 cue marks · 1,531 wardens ·
+8 kinds · 7 priced rigs · 1,670 flats — WASD move, 1–7 rigs, E cross, R restart</p>
+<canvas id="cv" width="1024" height="640"></canvas>
+<script type="module">
+import { CROSSINGS, TOOLS, TOTALS, PRIZE, GATE_LINE, START,
+  applyTool, gateOutcome } from './campaign.js';
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const ESC = [15, 10, 5, 8, 8, 10, 15];
+let S;
+function reset() {
+  S = { crossing: START.crossing, suspicion: START.suspicion,
+    purse: START.purse, x: 90, y: 430, t: 0, uses: TOOLS.map(() => 0),
+    dropped: false, countered: false, msg: 'Prima Vesper holds the high note. Cross to the prompt corner.',
+    over: false, marks: 0 };
+}
+reset();
+const priceOf = i => i === 6 ? -Math.max(0, 75 - 15 * S.uses[i])
+  : (i === 0 && S.countered) ? 0 : TOOLS[i].price + ESC[i] * S.uses[i];
+const keys = {};
+addEventListener('keydown', e => {
+  keys[e.key.toLowerCase()] = true;
+  if (e.key >= '1' && e.key <= '7') buy(+e.key - 1);
+  if (e.key.toLowerCase() === 'e') cross();
+  if (e.key.toLowerCase() === 'r') reset();
+});
+addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+function buy(i) {
+  if (S.over) return;
+  const price = priceOf(i);
+  if (price === 0 && i === 6) { S.msg = 'No programmes left to sell.'; return; }
+  const tool = { ...TOOLS[i], price,
+    suspicion: (i === 0 && S.countered) ? 0 : TOOLS[i].suspicion };
+  const after = applyTool(S.purse, S.suspicion, tool);
+  if (!after) { S.msg = `Purse $${S.purse} cannot pay $${price}. The rig stays hung.`; return; }
+  S.purse = after.purse; S.suspicion = after.suspicion; S.uses[i]++;
+  if (i === 0) { S.dropped = true; S.countered = false; }
+  if (i === 5) S.countered = true;
+  S.msg = `${TOOLS[i].name}: ${TOOLS[i].gain} — ${TOOLS[i].cost}.`;
+  if (S.suspicion >= GATE_LINE) lose('read at ' + Math.round(S.suspicion) + '%');
+}
+function lose(why) {
+  S.over = true;
+  S.msg = `CAUGHT — ${why}. The $${PRIZE} tiara drops into the pit. R to restart.`;
+}
+function beamX(c) { return 512 + 330 * Math.sin(2 * Math.PI * S.t / c.sweep + c.phase); }
+function litNow(c) {
+  const covered = S.dropped && S.x > 430 && S.x < 700;
+  return !covered && Math.abs(S.x - beamX(c)) < 95 && S.y > 300;
+}
+function cross() {
+  if (S.over) return;
+  const c = CROSSINGS[S.crossing - 1];
+  if (S.x < 880) { S.msg = 'The prompt corner is at the far rail — walk the loft first.'; return; }
+  const out = gateOutcome({ suspicion: S.suspicion, inCone: litNow(c) });
+  if (out.caught) { lose(litNow(c) ? 'lit in the followspot' : 'at the line'); return; }
+  S.marks += c.marks; S.purse += c.marks * 14;
+  S.crossing++; S.x = 90; S.dropped = false;
+  if (S.crossing > TOTALS.crossings) {
+    S.over = true;
+    S.msg = `ALL 168 CROSSINGS — ${S.marks} cue marks, purse $${S.purse}, tiara delivered.`;
+    return;
+  }
+  const n = CROSSINGS[S.crossing - 1];
+  S.suspicion = n.suspicion;
+  S.msg = `${n.hall}, ${n.bill} bill — crossing ${S.crossing}/168, suspicion ${n.suspicion}%.`;
+}
+
+function figure(x, y, coat, skin, label) {
+  ctx.fillStyle = coat; ctx.fillRect(x - 9, y - 34, 18, 36);
+  ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(x, y - 44, 10, 0, 7); ctx.fill();
+  ctx.strokeStyle = coat; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(x - 4, y + 2); ctx.lineTo(x - 8, y + 26);
+  ctx.moveTo(x + 4, y + 2); ctx.lineTo(x + 9, y + 26); ctx.stroke();
+  if (label) { ctx.fillStyle = '#f5e6c8'; ctx.font = '11px Georgia';
+    ctx.textAlign = 'center'; ctx.fillText(label, x, y - 62); }
+}
+function draw() {
+  const c = CROSSINGS[Math.min(S.crossing, 168) - 1];
+  ctx.fillStyle = '#2a1430'; ctx.fillRect(0, 0, 1024, 640);
+  // proscenium + curtain swags
+  ctx.fillStyle = '#7a1020'; ctx.fillRect(0, 0, 1024, 54);
+  for (let i = 0; i < 8; i++) { ctx.beginPath();
+    ctx.arc(64 + i * 128, 54, 64, 0, Math.PI); ctx.fill(); }
+  ctx.strokeStyle = '#c9a227'; ctx.lineWidth = 4;
+  ctx.strokeRect(14, 14, 996, 470);
+  // hanging flats (cover)
+  const flatCols = ['#3e6b8a', '#8a5a3e', '#4a7a4e', '#7a3e5e', '#5e6b9a'];
+  for (let i = 0; i < c.flats; i++) {
+    const fx = 70 + i * (880 / c.flats), fh = 150 + (i % 3) * 40;
+    ctx.strokeStyle = '#d8c9a0'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(fx + 30, 54); ctx.lineTo(fx + 30, 110); ctx.stroke();
+    ctx.fillStyle = flatCols[i % 5];
+    ctx.fillRect(fx, 110, 60, S.dropped && i === 5 ? fh + 170 : fh);
+    ctx.strokeStyle = '#1a0f1e'; ctx.strokeRect(fx, 110, 60, fh);
+    ctx.fillStyle = 'rgba(245,230,200,.75)'; ctx.font = '10px Georgia';
+    ctx.textAlign = 'center'; ctx.fillText('FLAT ' + (i + 1), fx + 30, 130);
+  }
+  // followspot cone
+  const bx = beamX(c);
+  const grad = ctx.createLinearGradient(512, 70, bx, 470);
+  grad.addColorStop(0, 'rgba(255,230,150,.55)');
+  grad.addColorStop(1, 'rgba(255,230,150,.10)');
+  ctx.fillStyle = grad; ctx.beginPath();
+  ctx.moveTo(500, 66); ctx.lineTo(524, 66);
+  ctx.lineTo(bx + 95, 484); ctx.lineTo(bx - 95, 484); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ffe696'; ctx.beginPath(); ctx.arc(512, 66, 13, 0, 7); ctx.fill();
+  // stage floor + prompt corner
+  ctx.fillStyle = '#4a2c14'; ctx.fillRect(14, 484, 996, 26);
+  ctx.fillStyle = '#c9a227'; ctx.fillRect(884, 400, 110, 84);
+  ctx.fillStyle = '#1a0f1e'; ctx.font = 'bold 13px Georgia'; ctx.textAlign = 'center';
+  ctx.fillText('PROMPT', 939, 432); ctx.fillText('CORNER [E]', 939, 452);
+  // people: Vesper centre, Corvin at rail, dresser, player with tiara
+  figure(512, 452, '#e8e0f0', '#f0c8a0', 'PRIMA VESPER');
+  figure(760, 452, '#22242e', '#e0b890', 'CORVIN · pencil taps twice');
+  figure(250, 452, '#5e2a4a', '#f0c8a0', 'DRESSER');
+  figure(S.x, S.y + 24, '#14532d', '#f0c8a0', 'YOU · $840 TIARA');
+  ctx.fillStyle = '#ffe696'; ctx.font = '16px Georgia';
+  ctx.fillText('♛', S.x, S.y - 52);
+  // HUD: headline decision + priced rail + footer strip
+  ctx.fillStyle = '#14081c'; ctx.fillRect(0, 510, 1024, 130);
+  ctx.fillStyle = '#ffe696'; ctx.font = 'bold 19px Georgia'; ctx.textAlign = 'left';
+  ctx.fillText(`Crossing ${S.crossing}/168 · ${c.hall} ${c.bill} · suspicion ` +
+    `${Math.round(S.suspicion)}% / ${GATE_LINE}% · purse $${S.purse} · ` +
+    `marks ${S.marks}/504`, 18, 538);
+  ctx.font = '13.5px Georgia'; ctx.fillStyle = '#f5e6c8';
+  TOOLS.forEach((t, i) => {
+    const p = priceOf(i);
+    ctx.fillText(`${t.key} ${t.name} ${p < 0 ? '+$' + -p : '$' + p} ` +
+      `(${t.suspicion >= 0 ? '+' : ''}${t.suspicion}%)`,
+      18 + (i % 4) * 252, 564 + Math.floor(i / 4) * 22);
+  });
+  ctx.fillStyle = '#d8b978'; ctx.font = '13px Georgia';
+  ctx.fillText(S.msg, 18, 622);
+}
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!S.over) {
+    S.t += dt;
+    const sp = 190 * dt;
+    if (keys['a'] || keys['arrowleft']) S.x -= sp;
+    if (keys['d'] || keys['arrowright']) S.x += sp;
+    if (keys['w'] || keys['arrowup']) S.y -= sp;
+    if (keys['s'] || keys['arrowdown']) S.y += sp;
+    S.x = Math.max(40, Math.min(970, S.x));
+    S.y = Math.max(300, Math.min(452, S.y));
+    const c = CROSSINGS[S.crossing - 1];
+    if (litNow(c)) {
+      S.suspicion += 7.6 * dt;
+      if (S.suspicion >= GATE_LINE) lose('read in the beam at 74%');
+    }
+  }
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script></body></html>
